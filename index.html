@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GAMBRURIRAM BARARIRAM</title>
+  <link rel="icon" href="logo.jpeg" type="jpeg" />
+
+  <!-- Tip: external libs (MediaPipe & Pyodide) dipanggil di skrip bawah -->
+  <style>
+    /* ---------------------------
+       Liquid glassmorphism + gradient
+       --------------------------- */
+    :root{
+      --bg1: #0f1724;
+      --glass: rgba(255,255,255,0.06);
+      --glass-2: rgba(255,255,255,0.03);
+      --accent1: #6EE7B7;
+      --accent2: #60A5FA;
+      --accent3: #C084FC;
+      --txt: rgba(255, 255, 255, 0.92);
+      --muted: rgba(255,255,255,0.65);
+      --glass-border: rgba(255,255,255,0.08);
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(96,165,250,0.09), transparent 10%),
+                  radial-gradient(900px 500px at 90% 90%, rgba(192,132,252,0.06), transparent 10%),
+                  linear-gradient(180deg, #071029 0%, #071528 50%, #051423 100%);
+      color:var(--txt);
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    .wrap{
+      min-height:100%;
+      display:flex;
+      gap:20px;
+      padding:28px;
+      box-sizing:border-box;
+      align-items:stretch;
+      justify-content:center;
+      flex-direction:column;
+    }
+
+    header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:16px;
+      max-width:1200px;
+      margin:0 auto;
+      width:100%;
+    }
+
+    .brand{
+      display:flex;
+      gap:12px;
+      align-items:center;
+    }
+    .logo{
+      width:52px;height:52px;border-radius:14px;
+      background:linear-gradient(135deg,var(--accent1),var(--accent2));
+      box-shadow: 0 8px 28px rgba(2,6,23,0.6), inset 0 1px 0 rgba(255,255,255,0.08);
+      display:flex;align-items:center;justify-content:center;
+      font-weight:700;color:#021124;
+    }
+    h1{ font-size:18px;margin:0; letter-spacing:0.2px; }
+    p.lead{ margin:0;color:var(--muted); font-size:13px; }
+
+    main{
+      max-width:1200px;
+      margin:18px auto 40px;
+      width:100%;
+      display:grid;
+      grid-template-columns: 1fr 340px;
+      gap:20px;
+    }
+
+    /* Panel kamera & canvas */
+    .stage{
+      position:relative;
+      min-height:64vh;
+      border-radius:20px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border:1px solid var(--glass-border);
+      backdrop-filter: blur(10px) saturate(120%);
+      overflow:hidden;
+      box-shadow: 0 10px 40px rgba(2,6,23,0.6);
+    }
+
+    video#cam{
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      transform: scaleX(-1); /* mirror for natural drawing */
+    }
+
+    canvas#overlay, canvas#strokes{
+      position:absolute;
+      left:0;top:0;
+      width:100%;height:100%;
+      pointer-events:none;
+    }
+
+    /* Right control panel (glass) */
+    .panel{
+      padding:18px;
+      border-radius:16px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+      border:1px solid var(--glass-border);
+      backdrop-filter: blur(8px) saturate(140%);
+      box-shadow: 0 8px 30px rgba(2,6,23,0.5);
+      height:fit-content;
+    }
+    .panel h2{ margin:0 0 10px 0; font-size:16px; }
+    .row{ display:flex; gap:8px; align-items:center; margin:8px 0; }
+
+    label.small{ font-size:12px;color:var(--muted); width:120px; display:inline-block; }
+
+    .btn{
+      display:inline-flex;align-items:center;gap:8px;
+      padding:10px 12px;border-radius:10px;border:0;
+      background:linear-gradient(90deg,var(--accent2),var(--accent3));
+      color:#021124;font-weight:600;cursor:pointer;
+      box-shadow: 0 6px 18px rgba(12,24,48,0.45);
+    }
+    .btn.ghost{
+      background:transparent;border:1px solid rgba(255,255,255,0.06); color:var(--txt);
+    }
+    .control{
+      display:flex;flex-direction:column;gap:6px;margin-bottom:10px;
+    }
+
+    input[type=range]{ width:100%; }
+    select, input[type=number]{ width:100%; padding:8px;border-radius:8px;border:1px solid var(--glass-border); background:transparent;color:var(--txt); }
+
+    .status{
+      font-size:12px;color:var(--muted);margin-top:6px;
+    }
+
+    /* footer small controls */
+    .footer-ctrls{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .chip{ padding:8px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.04); background:transparent; font-size:13px; cursor:pointer; }
+
+    /* responsive */
+    @media (max-width:980px){
+      main{ grid-template-columns: 1fr; }
+      .panel{ order:2; }
+      .stage{ order:1; min-height:56vh; }
+    }
+
+    /* Tiny helper */
+    .info{ font-size:12px;color:var(--muted); }
+    .danger{ color:#FFB4B4; font-weight:700; font-size:13px; }
+  </style>
+</head>
+<body>
+  <audio id="clickSound" src="chess (slowed).mp3" preload="auto" autoplay loop ></audio>
+
+<div class="wrap" id="app">
+  <header>
+    <div class="brand">
+      <div class="logo">手</div>
+      <div>
+        <h1>GAMBARRATA TAGAMBAR BAR BAR</h1>
+        <p class="lead">goreskan dengan jari atau gerakan tangan. Dah tu Simpan atau hapus saat selesai yo.</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" id="stage">
+      <video id="cam" autoplay playsinline></video>
+      <!-- overlay untuk menggambar indikator/drawing guides -->
+      <canvas id="overlay"></canvas>
+      <!-- canvas yang menampung goresan permanen -->
+      <canvas id="strokes"></canvas>
+
+      <!-- floating small controls -->
+      <div style="position:absolute;right:14px;top:12px;display:flex;gap:8px;z-index:50;">
+        <button class="btn ghost" id="clearBtn" title="Hapus semua goresan">Clear</button>
+        <button class="btn ghost" id="undoBtn" title="Undo stroke">Undo</button>
+        <button class="btn" id="saveBtn" title="Simpan karya">Save</button>
+      </div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <h2>Kontrol & Pengaturan</h2>
+
+      <div class="control">
+        <div class="row">
+          <label class="small">Deteksi</label>
+          <select id="modelSelect">
+            <option value="lite">Lite (cepat)</option>
+            <option value="full" selected>Full (akurasi)</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label class="small">Ukuran Kuas</label>
+          <input type="range" id="brushRange" min="1" max="48" value="8">
+        </div>
+
+        <div class="row">
+          <label class="small">Opasitas</label>
+          <input type="range" id="opacityRange" min="0.05" max="1" step="0.05" value="0.85">
+        </div>
+
+        <div class="row">
+          <label class="small">Mode</label>
+          <select id="modeSelect">
+            <option value="index">Index-finger draw (default)</option>
+            <option value="pinch">Pinch to draw (thumb+index)</option>
+            <option value="allfingers">All finger tips draw (multicolor)</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label class="small">Menghaluskan</label>
+          <input type="range" id="smoothRange" min="0" max="1" step="0.01" value="0.65">
+        </div>
+      </div>
+
+      <div class="footer-ctrls">
+        <div class="chip" id="toggleCam">Beralih Kamera</div>
+        <div class="chip" id="eraseMode">Mode Penghapus</div>
+        <div class="chip" id="clearAll">Bersihkan Semuanya</div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <h3 style="margin:6px 0 6px 0;font-size:14px">Status</h3>
+        <div id="statusText" class="status">Menunggu kamera — izinkan akses kamera.</div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0;">
+    </aside>
+  </main>
+</div>
+
+<!-- ----------------------------
+     SCRIPTS
+     ---------------------------- -->
+<!-- MediaPipe libs (CDN) -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<!-- Pyodide for Python support in-browser (optional heavy download) -->
+<script>
+  // small loader reference for pyodide
+  window.pyodideLoaded = false;
+  async function loadPyodideLib(){
+    if(window.pyodideLoaded) return;
+    const script = document.createElement('script');
+    script.src = "https://cdn.jsdelivr.net/pyodide/v0.23.4/full/pyodide.js";
+    document.head.appendChild(script);
+    script.onload = async () => {
+      try{
+        window.pyodide = await loadPyodide();
+        document.getElementById('pyStatus').innerText = 'Siap (Pyodide dimuat)';
+        window.pyodideLoaded = true;
+        // contoh: import paket python jika perlu
+        // await window.pyodide.runPythonAsync('import sys');
+      }catch(e){
+        document.getElementById('pyStatus').innerText = 'Gagal memuat Pyodide';
+        console.error(e);
+      }
+    };
+    script.onerror = (e)=> {
+      document.getElementById('pyStatus').innerText = 'Gagal memuat Pyodide';
+      console.error(e);
+    };
+  }
+</script>
+
+<script>
+/*
+  HandDraw main JS
+  - MediaPipe Hands for detection
+  - Canvas overlay for indicators, persistent strokes canvas
+  - Gesture logic:
+      - Mode "index": draw when index finger tip present and extended (distance with pip)
+      - Mode "pinch": draw when thumb and index pinch (distance < threshold)
+      - Mode "allfingers": every fingertip draws its own colored stroke
+  - Strokes persist until cleared or saved
+  - Undo implemented per-stroke
+  - Simple smoothing applied
+*/
+
+(async function(){
+  // UI refs
+  const video = document.getElementById('cam');
+  const overlay = document.getElementById('overlay');
+  const strokesCanvas = document.getElementById('strokes');
+  const stage = document.getElementById('stage');
+  const statusText = document.getElementById('statusText');
+  const pyStatus = document.getElementById('pyStatus');
+
+  // Controls
+  const brushRange = document.getElementById('brushRange');
+  const opacityRange = document.getElementById('opacityRange');
+  const smoothRange = document.getElementById('smoothRange');
+  const modeSelect = document.getElementById('modeSelect');
+  const modelSelect = document.getElementById('modelSelect');
+
+  const clearBtn = document.getElementById('clearBtn');
+  const undoBtn = document.getElementById('undoBtn');
+  const saveBtn = document.getElementById('saveBtn');
+  const toggleCam = document.getElementById('toggleCam');
+  const eraseModeBtn = document.getElementById('eraseMode');
+  const clearAllBtn = document.getElementById('clearAll');
+  const usePythonBtn = document.getElementById('usePython');
+
+  // canvas contexts
+  let overlayCtx, strokesCtx;
+
+  // stroke storage for undo
+  let strokes = []; // each stroke is {points: [...], color, size}
+  let currentStroke = null;
+
+  // smoothing / last positions
+  let lastPoints = {}; // key by finger name
+
+  // camera object from mediapipe camera_utils
+  let mpCamera = null;
+
+  // canvas resize helper
+  function resizeCanvases(){
+    const r = stage.getBoundingClientRect();
+    overlay.width = Math.floor(r.width * devicePixelRatio);
+    overlay.height = Math.floor(r.height * devicePixelRatio);
+    overlay.style.width = r.width + 'px';
+    overlay.style.height = r.height + 'px';
+    strokesCanvas.width = overlay.width;
+    strokesCanvas.height = overlay.height;
+    strokesCanvas.style.width = overlay.style.width;
+    strokesCanvas.style.height = overlay.style.height;
+    if(overlayCtx) overlayCtx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    if(strokesCtx) strokesCtx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    redrawAllStrokes();
+  }
+
+  window.addEventListener('resize', resizeCanvases);
+
+  // create contexts
+  function initCanvases(){
+    overlayCtx = overlay.getContext('2d',{alpha:true});
+    strokesCtx = strokesCanvas.getContext('2d',{alpha:true});
+    overlayCtx.lineCap = 'round';
+    strokesCtx.lineCap = 'round';
+    resizeCanvases();
+  }
+
+  // helpers: map normalized landmark to canvas coordinates (mirror horizontally)
+  function landmarkToPoint(landmark){
+    // MediaPipe landmarks are normalized x,y in [0,1]
+    const w = overlay.width / devicePixelRatio;
+    const h = overlay.height / devicePixelRatio;
+    // mirrored: x -> 1 - x
+    return { x: (1 - landmark.x) * w, y: landmark.y * h };
+  }
+
+  // color palette for fingertips
+  const fingerColors = {
+    'thumb':'#FF7575',
+    'index':'#A78BFA',
+    'middle':'#7DD3FC',
+    'ring':'#FDE68A',
+    'pinky':'#86EFAC'
+  };
+
+  // finger indices in MediaPipe Hands
+  const fingerTips = {
+    thumb: 4,
+    index: 8,
+    middle: 12,
+    ring: 16,
+    pinky: 20
+  };
+  const fingerPIPs = {
+    thumb: 2,
+    index: 6,
+    middle: 10,
+    ring: 14,
+    pinky: 18
+  };
+
+  // smoothing function (exponential moving average)
+  function smoothPoint(last, cur, alpha){
+    if(!last) return cur;
+    return { x: last.x * (1-alpha) + cur.x * alpha, y: last.y * (1-alpha) + cur.y * alpha };
+  }
+
+  // draw indicator on overlay
+  function drawOverlay(landmarks, handedness){
+    overlayCtx.clearRect(0,0,overlay.width,overlay.height);
+    // draw small dot at wrist
+    if(!landmarks) return;
+    // draw skeleton using mediapipe drawing utils? we'll draw fingertips
+    for(const [name, idx] of Object.entries(fingerTips)){
+      const p = landmarkToPoint(landmarks[idx]);
+      overlayCtx.beginPath();
+      overlayCtx.fillStyle = fingerColors[name] + '66';
+      overlayCtx.arc(p.x, p.y, 8, 0, Math.PI*2);
+      overlayCtx.fill();
+      overlayCtx.font = '10px Inter';
+      overlayCtx.fillStyle = 'rgba(255,255,255,0.6)';
+      overlayCtx.fillText(name, p.x + 10, p.y + 4);
+    }
+  }
+
+  // redraw persistent strokes onto strokesCanvas
+  function redrawAllStrokes(){
+    if(!strokesCtx) return;
+    strokesCtx.clearRect(0,0,strokesCanvas.width,strokesCanvas.height);
+    strokes.forEach(s => {
+      strokesCtx.globalAlpha = s.opacity ?? 1.0;
+      strokesCtx.strokeStyle = s.color;
+      strokesCtx.lineWidth = s.size;
+      strokesCtx.beginPath();
+      s.points.forEach((pt,i) => {
+        if(i===0) strokesCtx.moveTo(pt.x, pt.y);
+        else strokesCtx.lineTo(pt.x, pt.y);
+      });
+      strokesCtx.stroke();
+    });
+    strokesCtx.globalAlpha = 1.0;
+  }
+
+  function pushStrokeToHistory(s){
+    strokes.push(s);
+    redrawAllStrokes();
+  }
+
+  // Undo
+  undoBtn.addEventListener('click', ()=>{
+    if(strokes.length>0) strokes.pop();
+    redrawAllStrokes();
+  });
+
+  // Clear all
+  clearBtn.addEventListener('click', ()=>{
+    strokes = [];
+    redrawAllStrokes();
+  });
+  clearAllBtn.addEventListener('click', ()=>{
+    strokes = [];
+    redrawAllStrokes();
+  });
+
+  // Save
+  saveBtn.addEventListener('click', ()=>{
+    // merge video frame + strokes into one image (snapshot)
+    // create temp canvas sized to display
+    const W = strokesCanvas.width;
+    const H = strokesCanvas.height;
+    const tmp = document.createElement('canvas');
+    tmp.width = W; tmp.height = H;
+    const ctx = tmp.getContext('2d');
+    // draw current video frame (mirrored)
+    // To get a frame, draw video to tmp, but video is mirrored by css transform scaleX(-1).
+    // We draw mirrored intentionally to match what user sees:
+    ctx.save();
+    ctx.scale(-1,1);
+    ctx.drawImage(video, -W, 0, W, H);
+    ctx.restore();
+    // draw strokes
+    ctx.drawImage(strokesCanvas, 0, 0, W, H);
+
+    // create download
+    tmp.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'handdraw_' + (new Date()).toISOString().replace(/[:.]/g,'-') + '.png';
+      a.click();
+      URL.revokeObjectURL(url);
+    }, 'image/png');
+  });
+
+  // Toggle camera
+  let camRunning = true;
+  toggleCam.addEventListener('click', ()=>{
+    camRunning = !camRunning;
+    if(camRunning){
+      startCamera();
+      toggleCam.innerText = 'Toggle Camera';
+    }else{
+      stopCamera();
+      toggleCam.innerText = 'Camera Off';
+    }
+  });
+
+  // Eraser mode toggles brush to white and composite
+  let eraser = false;
+  eraseModeBtn.addEventListener('click', ()=>{
+    eraser = !eraser;
+    eraseModeBtn.style.border = eraser ? '1px solid rgba(255,255,255,0.14)' : '';
+    eraseModeBtn.innerText = eraser ? 'Eraser On' : 'Eraser Mode';
+  });
+
+
+  // Disable right click & certain keys
+  window.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('keydown', e=>{
+    // block Ctrl+S, Ctrl+U, F12 to make casual view-source harder (not real security)
+    if((e.ctrlKey && (e.key === 's' || e.key === 'S' || e.key === 'u' || e.key === 'U')) || e.key === 'F12'){
+      e.preventDefault();
+      statusText.innerText = 'Permintaan diblokir demi keamanan UI.';
+    }
+  });
+
+  // Safety note (client side only)
+  function securityNote(){
+    console.warn('Client-side protections are limited. For production: serve over HTTPS, enable server-side checks, CSP headers, and avoid exposing admin endpoints client-side.');
+  }
+  securityNote();
+
+  // --------- MediaPipe Hands setup ----------
+  const hands = new Hands({
+    locateFile: (file) => {
+      // uses CDN path from loaded hands.js
+      return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+    }
+  });
+
+  // options (tweakable)
+  hands.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 1, // 0 = lite, 1 = full
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.5
+  });
+
+  hands.onResults(onHandsResults);
+
+  // camera util
+  async function startCamera(){
+    // attempt to use browser's camera via MediaPipe camera util
+    if(mpCamera) return; // already started
+    try{
+      mpCamera = new Camera(video, {
+        onFrame: async () => {
+          await hands.send({image: video});
+        },
+        width: 1280,
+        height: 720
+      });
+      mpCamera.start();
+      statusText.innerText = 'Kamera aktif, menunggu tangan...';
+    }catch(err){
+      console.error(err);
+      statusText.innerText = 'Gagal mengakses kamera. Periksa izin perangkat.';
+    }
+  }
+
+  function stopCamera(){
+    if(mpCamera){
+      mpCamera.stop();
+      mpCamera = null;
+    }
+    statusText.innerText = 'Kamera dimatikan.';
+  }
+
+  // transform modelComplexity based on selection
+  modelSelect.addEventListener('change', ()=>{
+    const val = modelSelect.value;
+    hands.setOptions({ modelComplexity: val === 'full' ? 1 : 0 });
+    statusText.innerText = 'Mode model diubah: ' + val;
+  });
+
+  // main results handler
+  function onHandsResults(results){
+    // results.multiHandLandmarks: array of landmarks arrays
+    // results.multiHandedness: array of handedness info
+    // draw overlay and stroke logic
+    if(!overlayCtx || !strokesCtx) initCanvases();
+
+    overlayCtx.clearRect(0,0,overlay.width,overlay.height);
+
+    if(!results.multiHandLandmarks || results.multiHandLandmarks.length === 0){
+      statusText.innerText = 'Tidak ada tangan terdeteksi';
+      // finalize any ongoing strokes when hand lost
+      if(currentStroke){
+        pushStrokeToHistory(currentStroke);
+        currentStroke = null;
+      }
+      return;
+    }
+
+    statusText.innerText = 'Tangan terdeteksi: ' + results.multiHandLandmarks.length;
+
+    // for simplicity, use first hand for drawing; second hand can be used for gestures (erase)
+    const landmarks = results.multiHandLandmarks[0];
+    const handedness = results.multiHandedness && results.multiHandedness[0] && results.multiHandedness[0].label;
+
+    // draw overlay visuals
+    drawOverlay(landmarks, handedness);
+
+    // determine gesture & which finger(s) draw
+    const mode = modeSelect.value;
+    const brushSize = Number(brushRange.value);
+    const opacity = Number(opacityRange.value);
+    const smoothAlpha = Number(smoothRange.value);
+
+    // helper to compute euclidean distance between two landmarks
+    function dist(a,b){
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.sqrt(dx*dx + dy*dy);
+    }
+
+    // compute index tip and pip positions (normalized)
+    const indexTip = landmarks[fingerTips.index];
+    const indexPip = landmarks[fingerPIPs.index];
+    const thumbTip = landmarks[fingerTips.thumb];
+
+    // "index extended" detection: tip further away from pip in Y (or simply distance)
+    const indexExtended = dist(indexTip, indexPip) > 0.02; // tuned threshold
+
+    // "pinch" detection between index tip and thumb tip
+    const pinchDist = dist(indexTip, thumbTip);
+    const isPinch = pinchDist < 0.05; // tuned threshold
+
+    // now decide which points draw
+    let drawPoints = []; // array of {name, point}
+    if(mode === 'index'){
+      if(indexExtended){
+        drawPoints.push({name:'index', point:landmarkToPoint(indexTip)});
+      }else{
+        // if not extended, finalize stroke
+        if(currentStroke){
+          pushStrokeToHistory(currentStroke);
+          currentStroke = null;
+        }
+      }
+    }else if(mode === 'pinch'){
+      if(isPinch){
+        drawPoints.push({name:'pinch', point:landmarkToPoint(indexTip)});
+      }else{
+        if(currentStroke){
+          pushStrokeToHistory(currentStroke);
+          currentStroke = null;
+        }
+      }
+    }else if(mode === 'allfingers'){
+      // iterate all fingertips
+      for(const [name, idx] of Object.entries(fingerTips)){
+        drawPoints.push({name, point:landmarkToPoint(landmarks[idx])});
+      }
+    }
+
+    // apply smoothing and push to current stroke(s)
+    if(drawPoints.length === 0){
+      // nothing to draw, finalize currentStroke if any
+      if(currentStroke){
+        pushStrokeToHistory(currentStroke);
+        currentStroke = null;
+      }
+      return;
+    }
+
+    // If multi-finger mode, handle multi strokes by merging points into single multi-point stroke with color changes (alternatively maintain multiple strokes)
+    // For simplicity: if allfingers, we draw one stroke per finger tracked at that moment (append to strokes history separately)
+    if(mode === 'allfingers'){
+      drawPoints.forEach(dp=>{
+        const key = dp.name;
+        const last = lastPoints[key];
+        const sm = smoothPoint(last, dp.point, 1 - smoothAlpha);
+        lastPoints[key] = sm;
+        // draw immediately to strokes canvas as incremental stroke in its own color
+        // We create a short-lived stroke segment
+        const col = fingerColors[key] || '#fff';
+        strokesCtx.globalAlpha = opacity * (eraser ? 0.7 : 1.0);
+        strokesCtx.strokeStyle = eraser ? '#071029' : col;
+        strokesCtx.lineWidth = brushSize;
+        strokesCtx.beginPath();
+        strokesCtx.moveTo(sm.x, sm.y);
+        // tiny forward step to make visible dot if stationary
+        strokesCtx.lineTo(sm.x + 0.5, sm.y + 0.5);
+        strokesCtx.stroke();
+        strokesCtx.globalAlpha = 1.0;
+
+        // append point to strokes history: for performance we batch by time, but here we push a minimal stroke record
+        const s = { points: [ {x: sm.x, y: sm.y}, {x: sm.x+0.5, y: sm.y+0.5} ], color: eraser ? '#071029' : col, size: brushSize, opacity: opacity };
+        strokes.push(s); // note: this can grow quickly in allfingers mode; consider batching in production
+      });
+      return;
+    }
+
+    // For single point drawing (index or pinch)
+    const dp = drawPoints[0];
+    const key = dp.name;
+    const last = lastPoints[key];
+    const sm = smoothPoint(last, dp.point, 1 - smoothAlpha);
+    lastPoints[key] = sm;
+
+    // start or continue a stroke
+    if(!currentStroke){
+      currentStroke = {
+        points: [sm],
+        color: eraser ? '#071029' : (mode === 'pinch' ? '#A7F3D0' : fingerColors['index'] || '#fff'),
+        size: brushSize,
+        opacity: opacity
+      };
+    }else{
+      currentStroke.points.push(sm);
+    }
+
+    // draw current stroke to strokesCtx as live preview (we'll push to history at end)
+    // Instead of drawing on overlay, we draw incremental on strokesCtx for persistence (so strokes remain even if app reloads in memory)
+    strokesCtx.globalCompositeOperation = eraser ? 'destination-out' : 'source-over';
+    strokesCtx.lineWidth = currentStroke.size;
+    strokesCtx.strokeStyle = currentStroke.color;
+    strokesCtx.globalAlpha = currentStroke.opacity;
+    strokesCtx.beginPath();
+    const pts = currentStroke.points;
+    if(pts.length >= 2){
+      strokesCtx.moveTo(pts[pts.length-2].x, pts[pts.length-2].y);
+      strokesCtx.lineTo(pts[pts.length-1].x, pts[pts.length-1].y);
+      strokesCtx.stroke();
+    }else if(pts.length === 1){
+      strokesCtx.moveTo(pts[0].x, pts[0].y);
+      strokesCtx.lineTo(pts[0].x + 0.5, pts[0].y + 0.5);
+      strokesCtx.stroke();
+    }
+    strokesCtx.globalAlpha = 1.0;
+    strokesCtx.globalCompositeOperation = 'source-over';
+  }
+
+  // start camera on load
+  initCanvases();
+  await startCamera();
+
+  // helper: periodically trim strokes history (to avoid unbounded growth in demo)
+  setInterval(()=> {
+    if(strokes.length > 3000){
+      strokes.splice(0, 500);
+      redrawAllStrokes();
+    }
+  }, 5000);
+
+  // finalize: expose some debug functions to window for dev
+  window.__handdraw = {
+    strokes,
+    clearAll: ()=>{ strokes = []; redrawAllStrokes(); },
+    exportPNG: ()=>{ saveBtn.click(); },
+    loadPyodideLib
+  };
+
+})();
+</script>
+
+</body>
+</html>
